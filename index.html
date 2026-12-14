@@ -187,8 +187,8 @@ details.card summary::-webkit-details-marker{display:none}
         <label><input type="checkbox" id="cMentor" checked style="width:auto"> 導師</label>
         <label><input type="checkbox" id="cTeach" checked style="width:auto"> 各班任課老師</label>
       </div>
-      <div class="hint" id="clsPreview">輸入班級後會顯示人數</div>
-      <button class="pri" id="addCls" style="margin-top:8px">加入這些老師</button>
+      <div class="hint" id="clsPreview">輸入班級後會列出老師名單</div>
+      <div id="clsList"></div>
     </div>
 
     <div data-p="find" hidden>
@@ -414,14 +414,33 @@ function clsPeople(){
   if($('#cTeach').checked) cls.forEach(c=>PEOPLE.filter(p=>(p.c||[]).includes(c)).forEach(p=>push(p,!!p.m&&cls.includes(p.m))));
   return {cls,res};
 }
-function clsPrev(){const {cls,res}=clsPeople();$('#clsPreview').innerHTML=cls.length?`${cls.length} 個班級，共 <b>${res.length}</b> 位老師（同一位老師教好幾班只算一次）`:'輸入班級後會顯示人數'}
+const unchecked=new Set();
+function clsPrev(){
+  const {cls,res}=clsPeople();
+  $('#clsPreview').innerHTML=cls.length?`${cls.length} 個班級，共 <b>${res.length}</b> 位老師（同一位老師教好幾班只算一次）`:'輸入班級後會列出老師名單';
+  if(!res.length){$('#clsList').innerHTML='';return}
+  const ws=W();
+  const rows=res.map(([p])=>{
+    const d=has(p.n);
+    const mine=(p.c||[]).filter(c=>cls.includes(c));
+    const info=[p.m&&cls.includes(p.m)?p.m+'導師':'',mine.length?(p.s?p.s+' ':'')+mine.join('、'):''].filter(Boolean).join('・');
+    return `<label class="${d?'done':''}"><input type="checkbox" value="${esc(p.n)}" ${d?'checked disabled':unchecked.has(p.n)?'':'checked'}>
+      <span>${esc(p.n)}${ws[p.n]?' ⚠️':''}<small>${esc(info)}${d?'・已加入':''}</small></span></label>`}).join('');
+  $('#clsList').innerHTML=`<div class="pick"><div class="ph"><b>勾選要加入的老師</b>
+    <button class="sm" id="clAll">全選</button><button class="sm" id="clNone">全不選</button>
+    <button class="sm pri" id="addCls">加入勾選的</button></div><div class="pl">${rows}</div></div>`;
+  const boxes=()=>$$('#clsList input:not(:disabled)');
+  boxes().forEach(c=>c.onchange=()=>{c.checked?unchecked.delete(c.value):unchecked.add(c.value)});
+  $('#clAll').onclick=()=>boxes().forEach(c=>{c.checked=true;unchecked.delete(c.value)});
+  $('#clNone').onclick=()=>boxes().forEach(c=>{c.checked=false;unchecked.add(c.value)});
+  $('#addCls').onclick=()=>{
+    const sel=boxes().filter(c=>c.checked).map(c=>BY[c.value]);
+    if(!sel.length){toast('請先勾選老師');return}
+    addPeople(sel);unchecked.clear();clsPrev();
+  };
+}
 $('#clsInput').oninput=clsPrev;$('#cMentor').onchange=clsPrev;$('#cTeach').onchange=clsPrev;
 $$('[data-g]').forEach(b=>b.onclick=()=>{const g=b.dataset.g;const v=$('#clsInput').value.trim();$('#clsInput').value=(v?v+', ':'')+ALLCLS.filter(c=>c[0]===g).join(', ');clsPrev()});
-$('#addCls').onclick=()=>{
-  const {res}=clsPeople();if(!res.length){toast('找不到這些班級');return}
-  let n=0;for(const [p,pre] of res){if(has(p.n))continue;att.push({n:p.n,ti:p.ti??'老師',role:asRole,pre,m:p.m||'',ext:false});n++}
-  save();render();toast(n?`已加入 ${n} 位老師`:'這些老師都已經在名單裡了');
-};
 
 // ---------- 加入：搜尋 ----------
 let sIdx=0,sRes=[];
@@ -527,6 +546,7 @@ function render(){
   $$('[data-rm]').forEach(b=>b.onclick=()=>{att=att.filter(a=>a.n!==b.dataset.rm);save();render()});
   renderPreview();renderBar();
   if(curPick) renderPick();
+  if(typeof clsPrev==='function'&&$('#clsInput').value) clsPrev();
 }
 function renderPreview(){$('#attPreview').textContent=attText()||'（加入人員後會自動產生）'}
 $('#manualAtt').onchange=e=>{const on=e.target.checked;if(on)$('#attManual').value=(()=>{$('#manualAtt').checked=false;const t=attText();$('#manualAtt').checked=true;return t})();$('#attManual').hidden=!on;$('#attPreview').hidden=on};
