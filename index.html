@@ -97,6 +97,16 @@ button.sm{padding:4px 9px;font-size:13px}
 details.card summary{cursor:pointer;list-style:none}
 details.card summary::-webkit-details-marker{display:none}
 .watch{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.pick{margin-top:10px;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+.pick .ph{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f6efe5;font-size:14px;flex-wrap:wrap}
+.pick .ph b{margin-right:auto}
+.pick .pl{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 8px;padding:8px 12px;max-height:260px;overflow:auto}
+.pick label{display:flex;gap:6px;align-items:flex-start;padding:4px 2px;font-size:14px;cursor:pointer;border-radius:6px}
+.pick label:hover{background:var(--main-l)}
+.pick label input{width:auto;margin-top:4px}
+.pick label small{display:block;color:var(--muted);font-size:12px}
+.pick label.done{opacity:.55;cursor:default}
+.chip.on{background:var(--main-l);border-color:var(--main);color:var(--main-d);font-weight:600}
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#3b2f2a;color:#fff;padding:9px 16px;border-radius:999px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:20}
 .toast.on{opacity:1}
 .hint{font-size:12.5px;color:var(--muted);margin-top:6px}
@@ -166,8 +176,7 @@ details.card summary::-webkit-details-marker{display:none}
       <div class="chips" id="roleChips"></div>
       <div class="sub">依科目</div>
       <div class="chips" id="subjChips"></div>
-      <div class="sub">依辦公室</div>
-      <div class="inline"><select id="officeSel" style="flex:1"></select><button class="sm" id="addOffice">加入整間</button></div>
+      <div id="subjPick" hidden></div>
     </div>
 
     <div data-p="cls" hidden>
@@ -354,10 +363,28 @@ const SUBJS=[...new Set(PEOPLE.map(p=>p.s).filter(Boolean))];
 const SORDER=['國文','英語','數學','理化','生物','地理','歷史','公民','健教','體育','音樂','視覺藝術','美術','表演藝術','家政','童軍','輔導','生活科技','資訊','本土語','特教'];
 SUBJS.sort((a,b)=>SORDER.indexOf(a)-SORDER.indexOf(b));
 $('#subjChips').innerHTML=SUBJS.map(s=>`<button class="chip sm" data-s="${s}">${s}<small>${PEOPLE.filter(p=>p.s===s).length}</small></button>`).join('');
-$$('#subjChips .chip').forEach(b=>b.onclick=()=>addPeople(PEOPLE.filter(p=>p.s===b.dataset.s&&!p.st)));
-const offices=OFFICE_ORDER.map(k=>k.split('|'));
-$('#officeSel').innerHTML=offices.map(([f,o])=>`<option value="${esc(f+'|'+o)}">${f}｜${esc(o)}（${PEOPLE.filter(p=>p.f===f&&p.o===o).length} 人）</option>`).join('');
-$('#addOffice').onclick=()=>{const [f,o]=$('#officeSel').value.split('|');addPeople(PEOPLE.filter(p=>p.f===f&&p.o===o))};
+let curSubj='';
+function renderPick(){
+  const box=$('#subjPick');
+  $$('#subjChips .chip').forEach(c=>c.classList.toggle('on',c.dataset.s===curSubj));
+  if(!curSubj){box.hidden=true;return}
+  const ws=W();
+  const L=PEOPLE.filter(p=>p.s===curSubj).sort((a,b)=>(a.m||'zzz').localeCompare(b.m||'zzz')||cmp(a,b));
+  const left=L.filter(p=>!has(p.n));
+  box.hidden=false;
+  box.innerHTML=`<div class="pick"><div class="ph"><b>${esc(curSubj)}（${L.length} 位${left.length<L.length?`，${L.length-left.length} 位已在名單`:''}）</b>
+    <button class="sm" id="pkAll">全選</button><button class="sm" id="pkNone">全不選</button>
+    <button class="sm pri" id="pkAdd">加入勾選的</button><button class="sm" id="pkAddAll">全部加入</button><button class="sm ghost" id="pkClose">收起</button></div>
+    <div class="pl">${L.map(p=>{const d=has(p.n);return `<label class="${d?'done':''}"><input type="checkbox" value="${esc(p.n)}" ${d?'checked disabled':''}>
+      <span>${esc(p.n)}${ws[p.n]?' ⚠️':''}<small>${p.m?p.m+'導師・':''}${esc([p.f,p.o].filter(Boolean).join(' ')||'無辦公室資料')}${d?'・已加入':''}</small></span></label>`}).join('')}</div></div>`;
+  const boxes=()=>$$('#subjPick input:not(:disabled)');
+  $('#pkAll').onclick=()=>boxes().forEach(c=>c.checked=true);
+  $('#pkNone').onclick=()=>boxes().forEach(c=>c.checked=false);
+  $('#pkClose').onclick=()=>{curSubj='';renderPick()};
+  $('#pkAdd').onclick=()=>{const sel=boxes().filter(c=>c.checked).map(c=>BY[c.value]);if(!sel.length){toast('請先勾選老師');return}addPeople(sel)};
+  $('#pkAddAll').onclick=()=>addPeople(left);
+}
+$$('#subjChips .chip').forEach(b=>b.onclick=()=>{curSubj=curSubj===b.dataset.s?'':b.dataset.s;renderPick()});
 
 // ---------- 加入：班級 ----------
 const ALLCLS=[...new Set(PEOPLE.flatMap(p=>[...(p.c||[]),p.m].filter(Boolean)))].sort();
@@ -489,6 +516,7 @@ function render(){
   $$('[data-sw]').forEach(b=>b.onclick=()=>{const a=att.find(a=>a.n===b.dataset.sw);a.role=a.role==='出席'?'列席':'出席';save();render()});
   $$('[data-rm]').forEach(b=>b.onclick=()=>{att=att.filter(a=>a.n!==b.dataset.rm);save();render()});
   renderPreview();renderBar();
+  if(typeof renderPick==='function'&&curSubj) renderPick();
 }
 function renderPreview(){$('#attPreview').textContent=attText()||'（加入人員後會自動產生）'}
 $('#manualAtt').onchange=e=>{const on=e.target.checked;if(on)$('#attManual').value=(()=>{$('#manualAtt').checked=false;const t=attText();$('#manualAtt').checked=true;return t})();$('#attManual').hidden=!on;$('#attPreview').hidden=on};
